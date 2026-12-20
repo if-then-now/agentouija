@@ -2710,6 +2710,16 @@ def build_ui():
                       '#ao_chat_mode input[type="checkbox"]'
                     );
                     if (!cb || !cb.checked) return;
+                    // If the user has already started typing the next
+                    // question, don't yank focus by re-arming the mic —
+                    // they chose keyboard over voice this turn.
+                    const q = document.querySelector(
+                      '#ao_question textarea, #ao_question input'
+                    );
+                    if (q && (q.value || '').trim().length > 0) {
+                      console.log('[AO voice] response ended; user is typing, mic stays off');
+                      return;
+                    }
                     const mic = document.querySelector('#ao_mic');
                     if (!mic) return;
                     const tryClick = (attempts) => {
@@ -2767,6 +2777,7 @@ def build_ui():
                 silence.rafId = null;
                 silence.silenceStart = null;
                 silence.heardSpeech = false;
+                window.__aoSilenceActive = false;
               };
 
               window.__aoStartSilenceMonitor = async function(seconds, noSpeechSeconds) {
@@ -2793,6 +2804,7 @@ def build_ui():
                   silence.sourceNode.connect(silence.analyser);
                   const buf = new Uint8Array(silence.analyser.fftSize);
                   const startedAt = performance.now();
+                  window.__aoSilenceActive = true;
                   console.log('[AO voice] silence monitor armed; silence=',
                               seconds, 's no-speech=', noSpeechSeconds, 's');
                   const findStopBtn = () => {
@@ -2950,6 +2962,28 @@ def build_ui():
                 q.addEventListener('input', () => {
                   try { localStorage.setItem(STORAGE_KEY, q.value); }
                   catch (e) {}
+                  // If Chat Mode armed the mic and the user chose to type
+                  // instead, stand the mic down so its silence monitor +
+                  // stop_recording chain doesn't fire an empty Ask over
+                  // the in-flight typing. Flip the no-speech flag first
+                  // so the stop handler's .then() skips the Ask click.
+                  if (window.__aoSilenceActive) {
+                    window.__aoNoSpeechHang = true;
+                    if (window.__aoStopSilenceMonitor) {
+                      window.__aoStopSilenceMonitor();
+                    }
+                    const mic = document.querySelector('#ao_mic');
+                    const stopBtn = mic && (
+                      mic.querySelector('button[aria-label*="Stop" i]') ||
+                      mic.querySelector('button[title*="Stop" i]') ||
+                      mic.querySelector('button.record-button') ||
+                      mic.querySelector('button')
+                    );
+                    if (stopBtn) {
+                      console.log('[AO voice] user typing; stopping mic');
+                      stopBtn.click();
+                    }
+                  }
                 });
 
                 // Clear the draft when the user clicks any Ask button.
