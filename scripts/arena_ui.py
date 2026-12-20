@@ -2918,6 +2918,34 @@ def build_ui():
         demo.load(
             fn=None,
             js="""() => {
+                // Diagnostic: capture WHY the page is unloading so we can
+                // read it after a mystery reload. Writes to localStorage
+                // on unload, then this block reads it on the next load and
+                // dumps it to console. If someone reports "the page keeps
+                // refreshing", ask them to open the browser console on
+                // that next load and copy the [AO reload] line.
+                try {
+                  const prev = localStorage.getItem('agent_ouija_last_unload');
+                  if (prev) {
+                    console.log('[AO reload] previous unload:', prev);
+                    localStorage.removeItem('agent_ouija_last_unload');
+                  }
+                  const stamp = () => new Date().toISOString();
+                  window.addEventListener('beforeunload', (e) => {
+                    try {
+                      localStorage.setItem(
+                        'agent_ouija_last_unload',
+                        JSON.stringify({
+                          t: stamp(),
+                          url: String(window.location),
+                          hasActiveEl: !!document.activeElement,
+                          activeTag: document.activeElement &&
+                            document.activeElement.tagName,
+                        })
+                      );
+                    } catch (err) {}
+                  });
+                } catch (e) {}
                 const url = new URL(window.location);
                 const urlTheme = url.searchParams.get('__theme');
                 if (urlTheme) {
@@ -2930,6 +2958,7 @@ def build_ui():
                 catch (e) {}
                 const target = (stored === 'light') ? 'light' : 'dark';
                 url.searchParams.set('__theme', target);
+                console.log('[AO reload] theme bootstrap redirect to', target);
                 window.location = url.toString();
             }""",
         )
