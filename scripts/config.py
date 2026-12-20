@@ -476,6 +476,16 @@ CHAT_MODE_SILENCE_SECONDS = 10
 # responding to the agent.
 CHAT_MODE_NO_SPEECH_SECONDS = 30
 
+# Agent Ouija thread render cap. The response pane accumulates every
+# prior Q+A in this session as one giant markdown blob rendered in a
+# single gr.Markdown; mobile Safari silently reloads the tab when a
+# page's memory crosses its limit, and a long thread + keyboard
+# animation on typing is the usual trigger. Older turns beyond this
+# character budget are trimmed from the rendered output (with a
+# marker) — the full history is still kept in ao_thread_below_state
+# so programmatic uses are unaffected.
+UI_THREAD_RENDER_MAX_CHARS = 12000
+
 # ── NewsAPI (daily news pulls into RAG) ───────────────────────────────────────
 # Free tier at https://newsapi.org — 100 requests/day.
 # Each pull_* call in scripts/news_puller.py = 1 request.

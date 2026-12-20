@@ -140,6 +140,7 @@ from config import (
     SEANCES_DIR,
     TTS_VOICE,
     TTS_VOICES_DIR,
+    UI_THREAD_RENDER_MAX_CHARS,
     compute_reading,
     compute_reading_with_cost,
     label_for_score,
@@ -4314,11 +4315,32 @@ def build_ui():
 
                 def _render_thread(question, response, thread_below):
                     """Assemble the response-window value: current Q+A at
-                    top, prior thread below. Latest on top."""
+                    top, prior thread below. Latest on top.
+
+                    Soft-caps the rendered markdown at
+                    UI_THREAD_RENDER_MAX_CHARS. Older turns past that
+                    budget are dropped from the OUTPUT (not from
+                    ao_thread_below_state) with a marker. Keeps iOS
+                    Safari from silently reloading the tab under memory
+                    pressure after long sessions."""
                     top = _fmt_thread_top(question, response)
-                    if thread_below:
-                        return f"{top}\n\n{thread_below}".rstrip()
-                    return top.rstrip()
+                    if not thread_below:
+                        return top.rstrip()
+                    budget = max(0, UI_THREAD_RENDER_MAX_CHARS - len(top) - 2)
+                    tb = thread_below
+                    if len(tb) > budget:
+                        tb = tb[:budget]
+                        # Trim at a paragraph boundary so we don't leave
+                        # a half-rendered markdown node to the UI.
+                        cut = tb.rfind("\n\n")
+                        if cut > 0:
+                            tb = tb[:cut]
+                        tb = tb.rstrip() + (
+                            "\n\n---\n*…earlier turns in this session "
+                            "hidden to keep the page light on mobile. "
+                            "Scroll history still lives in session state.*"
+                        )
+                    return f"{top}\n\n{tb}".rstrip()
 
                 def _ao_reformat_display(current_q, thread_below,
                                           current_response):
